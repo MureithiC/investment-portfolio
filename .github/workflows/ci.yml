@@ -1,0 +1,26 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --build --wait api
+      - run: docker compose exec -T api python manage.py makemigrations --check --dry-run
+      - run: docker compose exec -T api pytest -q
+      - run: docker compose up -d web
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium
+          timeout 120 sh -c 'until curl -sf http://localhost:5183 >/dev/null; do sleep 2; done'
+          npm run e2e
+      - if: failure()
+        run: docker compose logs

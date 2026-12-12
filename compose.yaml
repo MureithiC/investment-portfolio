@@ -1,0 +1,51 @@
+name: portfolio
+
+x-backend: &backend
+  build: ./backend
+  env_file: [{ path: .env, required: false }]
+  environment: &env
+    DEBUG: "1"
+    POSTGRES_HOST: db
+    REDIS_URL: redis://redis:6379/0
+  volumes:
+    - ./backend:/app
+    - media:/data/media
+  depends_on:
+    db: { condition: service_healthy }
+    redis: { condition: service_healthy }
+
+services:
+  db:
+    image: postgres:16
+    environment: { POSTGRES_DB: portfolio, POSTGRES_USER: portfolio, POSTGRES_PASSWORD: portfolio }
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U portfolio"], interval: 3s, retries: 20 }
+  redis:
+    image: redis:7-alpine
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 3s, retries: 20 }
+  api:
+    <<: *backend
+    command: sh -c "python manage.py migrate --noinput && python manage.py runserver 0.0.0.0:8000"
+    ports: ["127.0.0.1:8010:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/api/health/')"]
+      interval: 60s
+      start_period: 90s
+      start_interval: 3s
+  worker:
+    <<: *backend
+    command: celery -A config worker -l info -c 2
+    depends_on: { api: { condition: service_healthy } }
+  beat:
+    <<: *backend
+    command: celery -A config beat -l info -s /tmp/beat
+    depends_on: { api: { condition: service_healthy } }
+  web:
+    image: node:22-slim
+    working_dir: /app
+    command: sh -c "npm install --no-audit --no-fund && npm run dev"
+    environment: { API_URL: "http://api:8000" }
+    volumes: ["./frontend:/app", "node_modules:/app/node_modules"]
+    ports: ["127.0.0.1:5183:5173"]
+
+volumes: { db: {}, media: {}, node_modules: {} }
