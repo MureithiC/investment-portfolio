@@ -64,8 +64,3 @@ Services: Django API, Celery worker and scheduler, PostgreSQL, Redis, and the Vi
 Nairobi Securities Exchange shares have no free feed here, so their prices are entered by hand. Stock prices are not
 adjusted for splits.
 
-## Before putting it online
-
-`compose.yaml` is for local use. Production needs `DEBUG=0`, a `SECRET_KEY`, `ALLOWED_HOSTS`, real database
-credentials, HTTPS, a web server for the built frontend that forwards `/api`, and durable private storage and
-backups for the database and uploads. No AWS setup is included yet. There is also no password reset or email delivery.
