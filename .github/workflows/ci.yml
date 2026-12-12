@@ -14,14 +14,22 @@ jobs:
       - run: docker compose exec -T api pytest -q
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - working-directory: frontend
+      - name: Install frontend packages
+        working-directory: frontend
+        run: npm ci
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
+      # Started after npm ci: the container would otherwise create node_modules as root.
+      - name: Start web app
         run: |
-          npm ci
-          npm run build
-          # Started after npm ci: the container would otherwise create node_modules as root.
           docker compose up -d web
-          npx playwright install --with-deps chromium
-          timeout 120 sh -c 'until curl -sf http://localhost:5183 >/dev/null; do sleep 2; done'
-          npm run e2e
+          timeout 180 sh -c 'until curl -sf http://localhost:5183 >/dev/null; do sleep 2; done'
+      # Keep the image version in step with @playwright/test in package.json.
+      - name: Browser test
+        run: >
+          docker run --rm --network host -v "$PWD/frontend:/app" -w /app
+          -e BASE_URL=http://localhost:5183
+          mcr.microsoft.com/playwright:v1.56.1-noble npx playwright test --reporter=github,line
       - if: failure()
         run: docker compose logs
